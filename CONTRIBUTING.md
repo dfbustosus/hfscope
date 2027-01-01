@@ -12,7 +12,7 @@ Start behavior changes with a failing offline test. Make one commit per changed 
 
 ## Build and test
 
-Start with the [implementation branch and build prerequisites](README.md#try-the-two-tensor-demo). From the repository root, fetch the locked dependencies once if they are not already cached (this may require network access):
+Start with the [source checkout and build prerequisites](README.md#try-the-two-tensor-demo). From the repository root, fetch the locked dependencies once if they are not already cached (this may require network access):
 
 ```sh
 cargo fetch --locked
