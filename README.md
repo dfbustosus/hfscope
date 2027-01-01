@@ -6,10 +6,10 @@
 
 ## Try the two-tensor demo
 
-Clone **`m2-hub-inspection`**; the default `main` branch does not contain the CLI. You’ll need current stable Rust and Cargo, plus a native C/C++ toolchain and linker for the AWS-LC dependency used by `ureq`/`rustls`. Some targets also need CMake.
+Build from source with current stable Rust and Cargo, plus a native C/C++ toolchain and linker for the AWS-LC dependency used by `ureq`/`rustls`. Some targets also need CMake.
 
 ```sh
-git clone --branch m2-hub-inspection --single-branch https://github.com/dfbustosus/hfscope.git
+git clone https://github.com/dfbustosus/hfscope.git
 cd hfscope
 cargo build --locked
 cargo run --locked --offline -- inspect --demo
