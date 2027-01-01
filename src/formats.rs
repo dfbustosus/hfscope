@@ -1,4 +1,4 @@
-//! Local Safetensors header inspection; offsets are relative to the payload.
+//! Safetensors header inspection; tensor offsets are relative to the payload.
 
 use serde::de::{self, value::MapAccessDeserializer, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -74,12 +74,23 @@ impl std::error::Error for InspectError {
 /// Supply the length of the entire file, including prefix and payload. Use an
 /// unbuffered `File` positioned at byte zero to avoid caller-side read-ahead.
 pub fn inspect(mut reader: impl Read, file_len: u64) -> Result<Report, InspectError> {
+    inspect_with(file_len, |_, buf| reader.read_exact(buf))
+}
+
+/// Request the prefix and then the validated, nonempty header at absolute file offsets.
+pub(crate) fn inspect_with(
+    file_len: u64,
+    mut read_exact_at: impl FnMut(u64, &mut [u8]) -> io::Result<()>,
+) -> Result<Report, InspectError> {
     let after_prefix = file_len
         .checked_sub(8)
         .ok_or(InspectError::TruncatedPrefix)?;
     let mut prefix = [0; 8];
-    read_exact(&mut reader, &mut prefix, InspectError::TruncatedPrefix)?;
+    read_exact_at(0, &mut prefix).map_err(|err| read_error(err, InspectError::TruncatedPrefix))?;
     let header_bytes = u64::from_le_bytes(prefix);
+    if header_bytes == 0 {
+        return Err(InspectError::InvalidHeaderStart);
+    }
     if header_bytes > MAX_HEADER_BYTES {
         return Err(InspectError::HeaderTooLarge);
     }
@@ -90,7 +101,8 @@ pub fn inspect(mut reader: impl Read, file_len: u64) -> Result<Report, InspectEr
     let tensors = {
         let n = usize::try_from(header_bytes).map_err(|_| InspectError::HeaderTooLarge)?;
         let mut header = vec![0; n];
-        read_exact(&mut reader, &mut header, InspectError::TruncatedHeader)?;
+        read_exact_at(8, &mut header)
+            .map_err(|err| read_error(err, InspectError::TruncatedHeader))?;
         if header.first() != Some(&b'{') {
             return Err(InspectError::InvalidHeaderStart);
         }
@@ -109,18 +121,12 @@ pub fn inspect(mut reader: impl Read, file_len: u64) -> Result<Report, InspectEr
     })
 }
 
-fn read_exact(
-    reader: &mut impl Read,
-    buf: &mut [u8],
-    short: InspectError,
-) -> Result<(), InspectError> {
-    reader.read_exact(buf).map_err(|err| {
-        if err.kind() == io::ErrorKind::UnexpectedEof {
-            short
-        } else {
-            InspectError::Read(err)
-        }
-    })
+fn read_error(err: io::Error, short: InspectError) -> InspectError {
+    if err.kind() == io::ErrorKind::UnexpectedEof {
+        short
+    } else {
+        InspectError::Read(err)
+    }
 }
 
 struct HeaderVisitor;
