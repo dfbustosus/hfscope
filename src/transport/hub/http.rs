@@ -2,6 +2,7 @@
 //! constructed. A fresh request never inherits headers from its predecessor.
 
 use super::{
+    error::rejected_status,
     head_limit::{HeadLimit, MAX_HEAD},
     headers::{self, Identity},
     invalid,
@@ -108,6 +109,10 @@ impl<'a> Client<'a> {
             self.budget.remaining()?;
             let status = res.status().as_u16();
             let redirect = matches!(status, 301 | 302 | 303 | 307 | 308);
+            let expected = if metadata { 200 } else { 206 };
+            if !redirect && status != expected {
+                return Err(rejected_status(status));
+            }
             let h = res.headers();
             let len = headers::framing(h, redirect && res.version() == Version::HTTP_11)?;
             ids.observe(h, metadata, url.origin(), redirect)?;
@@ -118,9 +123,6 @@ impl<'a> Client<'a> {
                 return Err(invalid("unexpected Content-Range"));
             }
             if !redirect {
-                if status != if metadata { 200 } else { 206 } {
-                    return Err(invalid("unexpected Hub response status"));
-                }
                 return Ok((res, len));
             }
             if hops == MAX_REDIRECTS {
