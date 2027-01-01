@@ -21,12 +21,19 @@ cargo fetch --locked
 Run the [Rust CI checks](.github/workflows/ci.yml) locally:
 
 ```sh
+python3 -B scripts/test_check_docs.py
+python3 -B scripts/check_docs.py
 cargo fmt --all -- --check
 cargo check --locked --offline --all-targets
 cargo clippy --locked --offline --all-targets -- -D warnings
 cargo test --locked --offline
+RUSTDOCFLAGS="-D warnings" cargo doc --locked --offline --no-deps
 cargo run --locked --offline -- inspect --demo
 ```
+
+The offline Python check covers the README, this guide, TDD, CLI reference and field guide. Use single-line Markdown links/images (including linked badges) with plain URLs inline or in reference definitions. Encode spaces and parentheses in paths. Local URLs, including HTML `href`, `src` and each `srcset` candidate, must resolve to files; use child paths from the published guide. Fragments must match simple ATX (`#`) headings or HTML IDs on the checked pages. Images need nonblank alt text; a decorative HTML image inside a link with its own text may use `alt=""`. Referenced local SVGs must parse as SVG XML. External URLs are never fetched. This is not a full Markdown renderer, HTML/CSS validator or accessibility audit.
+
+For `srcset`, separate plain image URLs with a comma and space. Each may have one positive width (`520w`) or density (`1.5x`) descriptor. Encode literal commas as `%2C`; data URLs are unsupported. The check validates targets, not viewport selection or `sizes`.
 
 The [format tests](tests/format.rs) include a reader describing a 10 GiB payload without allocating it; the test fails if the parser requests a payload byte. [CLI tests](tests/cli.rs) exercise the binary, [dispatch tests](src/main.rs) inject remote results, and [range tests](tests/ranges.rs) check the requested intervals in memory. [Transport tests](src/transport/hub/tests.rs) use loopback origins for pinned reads, redirects, counters, credential isolation, malformed responses, deadlines and cancellation.
 
@@ -45,6 +52,8 @@ Visit <http://127.0.0.1:8000/> and stop the preview with `Ctrl-C`. Neither previ
 ## Publish the field guide (maintainers)
 
 The [Publish field guide workflow](.github/workflows/pages.yml) uploads `docs/`, not the repository root. It must be present on `main` along with the guide before it can deploy. Select **Settings → Pages → Build and deployment → Source → GitHub Actions**. A push to `main` changing `docs/**` or the workflow triggers deployment. For an authorized manual deployment, choose **Actions → Publish field guide → Run workflow** and select `main`; the upload job skips other branches. Use the URL reported by the successful deployment. Publishing the guide does not release the CLI.
+
+If `upload` succeeds but `deploy` reports **Failed to create deployment (status: 404)**, check the [repository’s Pages settings](https://github.com/dfbustosus/hfscope/settings/pages) before changing the HTML or CSS. A successful artifact upload alone does not make the guide public.
 
 ## Optional: agent-assisted development
 
