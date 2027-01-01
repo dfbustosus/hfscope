@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use hfscope::formats::{self, Report};
-use hfscope::transport::hub::{inspect_public, HubFile, HubInspection};
+use hfscope::transport::hub::{diagnostic, inspect_public, HubFile, HubInspection};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -90,15 +90,7 @@ fn run(
         [arg] if arg.as_encoded_bytes().starts_with(b"hf://") => {
             let file =
                 HubFile::parse(arg.to_str().ok_or(Failure::Usage)?).map_err(|_| Failure::Usage)?;
-            let inspected = remote(&file).map_err(|e| {
-                // Do not echo request targets, response text, or error sources.
-                let message = match e.kind() {
-                    io::ErrorKind::TimedOut => "Hub inspection timed out",
-                    io::ErrorKind::InvalidData => "invalid Hub response or remote Safetensors file",
-                    _ => "Hub inspection failed",
-                };
-                Failure::Input(message.into())
-            })?;
+            let inspected = remote(&file).map_err(|e| Failure::Input(diagnostic(&e).into()))?;
             return render_hub(out, &inspected).map_err(Failure::Output);
         }
         [path] if !path.as_encoded_bytes().starts_with(b"-") => path,
