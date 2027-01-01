@@ -11,7 +11,7 @@ Start in the repository root with `TDD.md` available. All four clients use the s
 
 Only trust a checkout after inspecting its configuration. If your version or organization doesn't enable custom agents, open a session, give it the relevant card from `agents/roles/` and one `ASSIGN v1` packet, then copy its `RETURN v1` back to the coordinator. A single session can also work sequentially; label a self-check as such rather than calling it independent review. No global installation or model pin is required.
 
-**First prompt** (the local inspector exists; remote inspection is planned):
+**First prompt** (a read-only exercise against the remote inspection contract):
 
 > As hf-orchestrator, plan only for the first remote checkpoint: one public Safetensors file, no shards or cache. Use two read-only `ASSIGN v1` packets. Ask hf-transport for the expected ranges, logical bytes consumed and first unread offset for a valid 4,096-byte file with N=1024, plus what happens if the server ignores Range. Ask hf-formats which length and file-size checks must pass before requesting the header, including the case N=64 MiB. Compare the two returns against TDD §§3–5. No writes, requests or test runs.
 
