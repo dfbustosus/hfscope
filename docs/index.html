@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Trace a Safetensors header with hfscope, from the bundled demo to a file at a pinned public Hub revision, without requesting the weight values.">
   <title>hfscope — A field guide to checkpoint structure</title>
+  <link rel="icon" type="image/svg+xml" href="assets/mark.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,7 +14,7 @@
     <a href="#main" class="brand"><span class="mark" aria-hidden="true"></span>hfscope</a>
     <nav aria-label="Primary">
       <a href="#atlas">Byte atlas</a>
-      <a href="#bench">CLI examples</a>
+      <a href="#bench">Inspection bench</a>
       <a href="https://github.com/dfbustosus/hfscope">Source <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
@@ -30,7 +31,7 @@
         </div>
       </div>
       <figure class="section-plate">
-        <img src="file-section.svg" width="520" height="312" alt="Demo file layout: an 8-byte prefix and N-byte JSON header are read. The striped 16-byte payload is described but not read.">
+        <img src="file-section.svg" srcset="file-section.svg 520w" sizes="(max-width: 40rem) calc(100vw - 6rem), 520px" alt="Demo file layout: an 8-byte prefix and N-byte JSON header are read. The striped 16-byte payload is described but not read.">
         <figcaption><b>Specimen A</b>Bundled synthetic Safetensors file</figcaption>
       </figure>
     </section>
@@ -85,22 +86,51 @@
     </section>
 
     <section class="bench wrap" id="bench" aria-labelledby="bench-title">
-      <div>
+      <header class="bench-head">
         <p class="label">02 / At the terminal</p>
-        <h2 id="bench-title">Run the inspector.</h2>
-        <p>Follow the <a href="https://github.com/dfbustosus/hfscope/blob/main/README.md#try-the-two-tensor-demo">source checkout and build instructions</a>, then run these commands from the repository root.</p>
+        <h2 id="bench-title">Run a known specimen first.</h2>
+        <p class="deck">Follow the <a href="https://github.com/dfbustosus/hfscope/blob/main/README.md#try-the-two-tensor-demo">source build instructions</a>. From the repository root, compare the bundled demo with the readout below. Then choose an input of your own.</p>
+      </header>
+
+      <div class="specimen-card">
+        <div class="specimen-run">
+          <p class="label">Control / Bundled file</p>
+          <h3>Reproduce the atlas</h3>
+          <p class="command"><code>cargo run --locked --offline -- inspect --demo</code></p>
+          <p>No model download. Find <code>bias</code> and <code>weight</code> in the output; their spans should match the <a href="#atlas">payload detail</a>.</p>
+        </div>
+        <figure class="receipt">
+          <figcaption>Expected readout <span>/ demo</span></figcaption>
+          <dl>
+            <div><dt>Metadata read</dt><dd>128 <small>B</small></dd></div>
+            <div><dt>Payload described</dt><dd>16 <small>B</small></dd></div>
+            <div><dt>Payload read</dt><dd>0 <small>B</small></dd></div>
+          </dl>
+        </figure>
       </div>
-      <div class="commands">
-        <h3>Start with the specimen</h3>
-        <pre><code>cargo run --locked -- inspect --demo</code></pre>
-        <p>No model file needed. Compare the sorted tensor table with the payload detail above.</p>
-        <h3>Substitute your own file</h3>
-        <pre><code>cargo run --locked -- inspect path/to/model.safetensors</code></pre>
-        <p>Replace the path with a local regular file. Use <code>inspect -- &lt;path&gt;</code> to force a literal local path. The report distinguishes JSON header length, metadata bytes read, and payload bytes described.</p>
-        <h3>Name one public Hub file</h3>
-        <pre><code>cargo run --locked -- inspect hf://OWNER/REPO@REV/path.safetensors</code></pre>
-        <p>CLI syntax template, not a demo repository: replace <code>OWNER</code>, <code>REPO</code>, <code>REV</code> and the file path. Omit <code>@REV</code> for <code>main</code>. The CLI resolves the revision to an immutable commit, then requests the prefix and header from that commit. No token, gated access or shard index.</p>
-        <p>Read the Hub metadata JSON body count separately from the artifact count (<code>8 + N</code> on success). These are bytes delivered to the application, not physical network traffic. GET counts include redirect hops; GETs with Range are a subset of that total.</p>
+
+      <div class="input-cards">
+        <article class="input-card">
+          <p class="label">Input / Local path</p>
+          <h3>Inspect a file on disk</h3>
+          <p class="command"><code>cargo run --locked -- inspect path/to/model.safetensors</code></p>
+          <p>Replace the path with a regular file, not a directory. Its observed length is the boundary the tensor spans must reach.</p>
+          <details>
+            <summary>Does the name start with a dash?</summary>
+            <p>Pass <code>--</code> after <code>inspect</code> to force a literal local path. This also works for paths starting with <code>hf://</code>.</p>
+            <p class="command"><code>cargo run --locked -- inspect -- -draft.safetensors</code></p>
+          </details>
+        </article>
+        <article class="input-card">
+          <p class="label">Input / Hub revision</p>
+          <h3>Inspect a public model file</h3>
+          <p class="command"><code>cargo run --locked -- inspect hf://OWNER/REPO@REV/path.safetensors</code></p>
+          <p>Replace the placeholders and path; omit <code>@REV</code> for <code>main</code>. The CLI pins the revision to a commit before requesting the artifact ranges.</p>
+          <details>
+            <summary>Which bytes belong to the file?</summary>
+            <p>The artifact count is <code>8 + N</code> on success. The Hub metadata JSON body count is separate. Both count application reads, not physical network traffic. See the <a href="https://github.com/dfbustosus/hfscope/blob/main/docs/cli.md#hub-requests-and-counters">counter reference</a> for requests and redirects.</p>
+          </details>
+        </article>
       </div>
     </section>
 
@@ -113,6 +143,7 @@
     <span class="colophon"><b>hfscope</b> / Field guide</span>
     <nav aria-label="Project resources">
       <a href="https://github.com/dfbustosus/hfscope">Project source</a>
+      <a href="https://github.com/dfbustosus/hfscope/blob/main/src/lib.rs">Rust reader example</a>
       <a href="https://github.com/dfbustosus/hfscope/blob/main/LICENSE">Apache-2.0</a>
     </nav>
   </footer>
