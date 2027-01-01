@@ -12,6 +12,7 @@ The question `inspect` answers is **“Do these tensor descriptors account for t
 | --- | --- | --- |
 | Local `inspect <path>` and `inspect --demo` | Implemented | [CLI](src/main.rs), [command tests](tests/cli.rs). A local regular file is opened unbuffered; its length comes from the open handle. The report is relative to that observed length, not a snapshot of a file being modified. |
 | Bounded header reads and contiguous layout checks | Implemented | [Parser](src/formats.rs), [format tests](tests/format.rs). One synthetic reader describes 10 GiB of payload and fails the test if the parser asks for a byte beyond the header. |
+| Exact-range inspection of a sized source | Implemented in the library | [Range adapter](src/transport.rs), [offline tests](tests/ranges.rs). The caller supplies bytes for inclusive intervals; no HTTP or Hub access is involved. |
 | Public, single-file remote inspection | Planned for first release | §3 defines the two range reads. No Hub client or remote command exists yet. |
 | Cross-file analysis, policy and interactive tools | Deferred | §4 lists the evidence each would need. The [static field guide](docs/index.html) is documentation, not a web inspector. |
 
@@ -25,9 +26,9 @@ The local demo's 120-byte header yields **128 bytes read** (8-byte prefix includ
 | Interface · [CLI](src/main.rs) | Local path or built-in demo → name-sorted table on stdout; diagnostic on stderr | No partial success table. Exit `0` on successful inspection, `1` on input/inspection failure, `2` on invalid CLI syntax. Escape untrusted names and diagnostics. |
 | Transport · planned | Public repo, revision and file path → pinned identity, whole file length, bounded prefix/header bytes and read counters | Do not interpret tensor descriptors. Reuse the same format validation as the local path; do not give the parser an HTTP stream that can read ahead into the payload. |
 
-Keep `#![forbid(unsafe_code)]` in the crate. Add modules at a tested ownership boundary, not to fill a directory diagram. In particular, factor the prefix-length check out of the parser when the transport needs it: there must not be two independently maintained limits. A successful local and remote inspection of the same fixture must agree on the tensor report; source and transfer accounting can differ.
+Keep `#![forbid(unsafe_code)]` in the crate. The local reader and `transport::inspect_ranges` use the same prefix check, allocation limit and descriptor parser (`formats::inspect_with`). Both must agree on the tensor report for the same fixture; source and transfer accounting can differ.
 
-## 3. Remote Safetensors contract (decided; not implemented)
+## 3. Remote Safetensors contract (range schedule implemented; HTTP planned)
 
 **Read the eight-byte prefix first. Do not speculate.** A 64 KiB first request for a file with a 1 KiB header would extend 64,504 bytes into the payload if enough data followed. One fewer round trip is not worth breaking the inspection contract.
 
@@ -70,7 +71,7 @@ cargo test --locked --offline
 cargo run --locked --offline -- inspect --demo
 ```
 
-The current tests cover local reads and CLI behavior only. Add the following evidence in order; the absence of an HTTP test is not a passing HTTP test.
+The current tests cover local reads, CLI behavior and R1 with in-memory range callbacks. HTTP behavior remains untested; R2–R4 are future gates.
 
 | Gate | Test or measurement | Pass condition |
 | --- | --- | --- |
@@ -84,8 +85,8 @@ The current tests cover local reads and CLI behavior only. Add the following evi
 | Milestone | State | Owner and exit evidence |
 | --- | --- | --- |
 | M0 · local inspector | Implemented baseline, not released | Formats + interfaces: local parser/CLI tests and demo in §1. |
-| M1 · exact reads | **Next** | Transport + formats: start with the failing R1 1 KiB case. Agree on inclusive HTTP vs half-open parser offsets, implement checked range planning, then pass all R1 cases without contacting the Hub. |
-| M2 · public remote CLI | Not started; depends on M1 | Transport + interfaces: pass R2, route the result through the existing parser, document supported input grammar, limits, exit codes and a sanitized failure example. |
+| M1 · exact reads | Implemented; R1 passed offline at `2dc75ff` | Transport + formats: `cargo test --locked --offline --test ranges` passed all 7 cases. For the 1 KiB header the source observed `0..=7`, `8..=1031`, exactly 1,032 bytes delivered and a report equal to local inspection. No HTTP requests were made. |
+| M2 · public remote CLI | **Next** | Transport + interfaces: pass R2, route the result through the existing parser, document supported input grammar, limits, exit codes and a sanitized failure example. |
 | M3 · first release candidate | Not started; depends on M2 | Maintainer + independent reviewer: pass R3/R4 and the checklist below at one candidate revision. If a gate fails, keep the build a development version; fix and rerun. |
 
 For each gate, record **revision, owner, command/fixture, expected vs observed result and remaining exclusions** in the change or release record. Update the table when evidence lands, not when a date passes.
