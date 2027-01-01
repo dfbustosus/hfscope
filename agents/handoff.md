@@ -25,26 +25,28 @@ Decision needed / next: <specific question, risk or next owner; none if complete
 
 The orchestrator records `accepted`, `rework`, `blocked` or `cancelled`, with the reason and next owner. **Ready for review is not done.** A review return also includes the verdict from `hf-review`. Do not accept an old attempt after reassignment. If time expires, stop the original worker, collect partial edits and issue a new numbered attempt on the updated base. After a repeated failure, escalate with the evidence rather than looping. Close all workers on cancellation. Keep only sanitized outcomes needed for resumption; put lasting product decisions in project docs, not the ignored run directory.
 
-## Worked example: a Week 1 decision before writing code
+## Worked example: plan a remote Safetensors range test
 
 ```text
-ASSIGN v1 | w1/range-contract | attempt 1 | hf-orchestrator -> hf-transport
-Goal: Plan only. Can the proposed first read guarantee zero tensor bytes on the wire?
-Base / inputs: design-only checkout; TDD.md §1 goal 1 and §3 edge case 2.
+ASSIGN v1 | remote/range-plan | attempt 1 | hf-orchestrator -> hf-transport
+Goal: Plan only. Specify the range assertions for a public single-file checkpoint.
+Base / inputs: TDD.md §§3, 5; valid 4,096-byte file with a 1,024-byte header.
 Writes: none; dependencies: none.
-Limits: read these sections only; no network, payloads or Cargo commands.
-Accept when: cite both clauses and explain the result for a 1 KiB header.
+Limits: no requests, builds or tests. Describe the mock; do not run it.
+Accept when: give both ranges, the logical byte count and the first unread offset;
+  say what to assert if the server ignores the first Range and returns HTTP 200.
 
-RETURN v1 | w1/range-contract | attempt 1 | hf-transport -> hf-orchestrator
+RETURN v1 | remote/range-plan | attempt 1 | hf-transport -> hf-orchestrator
 State: ready-for-review
-Result / artifacts: No. A 64 KiB first read of a sufficiently large file extends
-  past its 8-byte prefix and 1 KiB header. No files changed.
-Evidence: §1 calls for no payload downloads; §3 requests bytes 0–65535.
-  65,536 - (8 + 1,024) = 64,504 payload bytes transferred in that example.
-  No runtime test: this is a comparison of design clauses.
-Decision needed / next: strict two-stage read or explicitly bounded over-read?
+Result / artifacts: Mock expectations only; no files changed.
+Evidence: Under §3, expect bytes=0-7 first. N=1024 fits the 64 MiB inclusive
+  header cap (prefix excluded), and 8+N fits the file. Next expect bytes=8-1031.
+  With compliant responses the reader consumes 1,032 logical representation bytes
+  and stops before byte 1032. This is not a count of physical bytes on the wire.
+  For HTTP 200, expect rejection before consuming the body and no second request.
+  These are planned §5 assertions, not runtime observations.
+Decision needed / next: none.
 
-DECISION | w1/range-contract | attempt 1 | accepted (analysis only)
-  Orchestrator asks the user which wire guarantee to ship. The implementation
-  stays blocked; once decided, send the contract to hf-transport and hf-formats.
+DECISION | remote/range-plan | attempt 1 | accepted (plan only)
+  Keep these expectations for the first remote checkpoint; shards and cache are later work.
 ```
