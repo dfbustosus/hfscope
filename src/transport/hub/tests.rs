@@ -128,6 +128,93 @@ fn inspect(hub: &Origin) -> io::Result<HubInspection> {
 }
 
 #[test]
+fn rejected_status_diagnostics_stop_at_the_failed_get() {
+    for (code, fail_at, expected) in [
+        (
+            401,
+            0,
+            "anonymous Hub access denied; choose a publicly accessible repository and file",
+        ),
+        (
+            403,
+            1,
+            "anonymous Hub access denied; choose a publicly accessible repository and file",
+        ),
+        (
+            404,
+            0,
+            "Hub resource not found; check the repository, revision, and file path",
+        ),
+        (429, 2, "Hub rate limit reached; try again later"),
+        (
+            200,
+            1,
+            "server ignored the byte range; full download refused",
+        ),
+        (503, 0, "invalid Hub response or remote Safetensors file"),
+        // Chunked framing is unsupported for accepted metadata too, but a
+        // metadata 200 must not be described as an ignored range.
+        (200, 0, "invalid Hub response or remote Safetensors file"),
+    ] {
+        let hub = Origin::serve(move |i, s| {
+            if i == fail_at {
+                response(s, "302 Found", "Location: /next?sig=fixture-query\r\n", b"");
+            } else if i > fail_at {
+                response(
+                    s,
+                    &format!("{code} fixture-reason"),
+                    "Transfer-Encoding: chunked\r\nLocation: /fixture-location\r\n",
+                    b"c\r\nfixture-body\r\n0\r\n\r\n",
+                );
+            } else if i == 0 {
+                ok_metadata(s, SIZE);
+            } else {
+                partial(s, "0-7", SIZE, 8, "", &1024u64.to_le_bytes());
+            }
+        });
+        let err = inspect(&hub).unwrap_err();
+        assert_eq!(diagnostic(&err), expected, "status {code}, step {fail_at}");
+        let detail = format!("{err}: {err:?}");
+        for marker in ["fixture-", "127.0.0.1"] {
+            assert!(!detail.contains(marker));
+        }
+        let requests = hub.requests.lock().unwrap();
+        assert_eq!(requests.len(), fail_at + 2); // one redirect, no retry
+        assert!(requests[fail_at + 1].starts_with("GET /next?sig=fixture-query HTTP/1.1\r\n"));
+        for (i, request) in requests.iter().enumerate() {
+            let request = request.to_ascii_lowercase();
+            match i.min(fail_at) {
+                0 => assert!(!request.contains("\r\nrange:")),
+                1 => assert!(request.contains("\r\nrange: bytes=0-7\r\n")),
+                _ => assert!(request.contains("\r\nrange: bytes=8-1031\r\n")),
+            }
+        }
+    }
+}
+
+#[test]
+fn diagnostic_never_trusts_io_error_text() {
+    for (kind, expected) in [
+        (io::ErrorKind::TimedOut, "Hub inspection timed out"),
+        (
+            io::ErrorKind::InvalidData,
+            "invalid Hub response or remote Safetensors file",
+        ),
+        (io::ErrorKind::PermissionDenied, "Hub inspection failed"),
+        (io::ErrorKind::NotFound, "Hub inspection failed"),
+        (io::ErrorKind::Other, "Hub inspection failed"),
+    ] {
+        for text in [
+            "404 fixture-body at /next?sig=fixture-query",
+            "server ignored the byte range; full download refused",
+        ] {
+            let message: &'static str = diagnostic(&io::Error::new(kind, text));
+            assert_eq!(message, expected);
+        }
+    }
+}
+
+#[test]
 fn pinned_two_origins_match_local_and_count_only_delivered_bytes() {
     let storage = Origin::serve(|i, s| {
         let (bounds, bytes) = if i == 0 {
@@ -804,6 +891,10 @@ fn ignored_range_does_not_wait_for_or_drain_the_full_body() {
     let err = inspect(&hub).unwrap_err();
     drop(release);
     assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    assert_eq!(
+        diagnostic(&err),
+        "server ignored the byte range; full download refused"
+    );
     assert_eq!(hub.requests.lock().unwrap().len(), 2);
 }
 
