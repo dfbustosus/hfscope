@@ -11,9 +11,9 @@ Start in the repository root with `TDD.md` available. All four clients use the s
 
 Only trust a checkout after inspecting its configuration. If your version or organization doesn't enable custom agents, open a session, give it the relevant card from `agents/roles/` and one `ASSIGN v1` packet, then copy its `RETURN v1` back to the coordinator. A single session can also work sequentially; label a self-check as such rather than calling it independent review. No global installation or model pin is required.
 
-**First prompt** (works before the Rust crate exists):
+**First prompt** (the local inspector exists; remote inspection is planned):
 
-> Plan only. As hf-orchestrator, ask hf-transport and hf-formats to agree on the byte-reader contract for Week 1. Use the handoff format, compare their evidence against TDD §§1 and 3, and tell me which decision I need to make before implementation. No writes or live requests.
+> As hf-orchestrator, plan only for the first remote checkpoint: one public Safetensors file, no shards or cache. Use two read-only `ASSIGN v1` packets. Ask hf-transport for the expected ranges, logical bytes consumed and first unread offset for a valid 4,096-byte file with N=1024, plus what happens if the server ignores Range. Ask hf-formats which length and file-size checks must pass before requesting the header, including the case N=64 MiB. Compare the two returns against TDD §§3–5. No writes, requests or test runs.
 
 ## Why seven roles?
 
@@ -22,11 +22,11 @@ There are five distinct implementation outputs. The orchestrator settles contrac
 | Use this role | For this output | Give its result to |
 | --- | --- | --- |
 | [hf-orchestrator](roles/hf-orchestrator.md) | Scope, decisions, assignments, integration, release readiness | User or next owner |
-| [hf-transport](roles/hf-transport.md) | Bounded remote reads, commit resolution and cache (week 1) | Formats and audit |
-| [hf-formats](roles/hf-formats.md) | Validated headers, shard layout and static records (weeks 1–2, 4) | Analysis and audit |
-| [hf-analysis](roles/hf-analysis.md) | Canonical names, diff diagnostics and fit envelopes (weeks 2–3) | Interfaces and audit |
-| [hf-audit](roles/hf-audit.md) | Deterministic lockfiles, security findings, SARIF and CI status (week 4) | Interfaces and review |
-| [hf-interfaces](roles/hf-interfaces.md) | CLI, TUI, local web, MCP, docs and packaging (weeks 1, 5–6) | Review and orchestrator |
+| [hf-transport](roles/hf-transport.md) | Bounded remote reads and commit resolution; later, cache | Formats and audit |
+| [hf-formats](roles/hf-formats.md) | Validated headers, shard layout and static records | Analysis and audit |
+| [hf-analysis](roles/hf-analysis.md) | Canonical names, diff diagnostics and fit envelopes | Interfaces and audit |
+| [hf-audit](roles/hf-audit.md) | Deterministic lockfiles, security findings, SARIF and CI status | Interfaces and review |
+| [hf-interfaces](roles/hf-interfaces.md) | CLI, TUI, local web, MCP, docs and packaging | Review and orchestrator |
 | [hf-review](roles/hf-review.md) | Findings with evidence; gaps distinguished from passing checks | Orchestrator, then responsible author |
 
 Unit tests belong with the feature author. The review role checks across those boundaries. Add a role only when a recurring deliverable needs different ownership, tools or independent judgment; a new subcommand alone doesn't require another agent.
@@ -45,6 +45,6 @@ Tool catalogs differ. OpenCode uses per-role permission maps; Claude and Antigra
 
 1. Edit a Markdown file under `agents/roles/`. Its first `#` heading is its routing description; its body is the role prompt. Shared rules go in `AGENTS.md`, packet changes in `agents/handoff.md`, native tool mappings in `scripts/sync_agents.py`.
 2. Run `python3 scripts/sync_agents.py`, then `python3 scripts/sync_agents.py --check`. The latter exits nonzero on a missing, stale or obsolete generated file and makes no edits. Include the generated files when sharing changes. When adding a role, update the orchestrator routing and the table above; review its privileges explicitly.
-3. For a client upgrade, check discovery and run the first prompt. A successful run selects the two intended specialists, produces two scoped returns, identifies the zero-payload vs speculative-read decision and leaves the tree unchanged. Check the child sessions, not just the final summary. Test rework by giving a worker an obsolete base: it should stop before writing.
+3. For a client upgrade, check discovery and run the first prompt. Inspect both child sessions for scoped `RETURN v1` plans and an unchanged tree. The transport return should match the [worked example](handoff.md#worked-example-plan-a-remote-safetensors-range-test); the formats return should allow N=64 MiB at the cap (prefix excluded) only if the prefix and header fit the file, and reject larger N before the second request. Test rework by giving a worker an obsolete base: it should stop before writing.
 
 Upstream formats: [OpenCode agents](https://opencode.ai/docs/agents/), [Claude Code subagents](https://code.claude.com/docs/en/sub-agents), [Codex custom agents](https://developers.openai.com/codex/subagents), [Antigravity custom agents](https://antigravity.google/docs/subagents/).
