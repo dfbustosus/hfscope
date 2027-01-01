@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="312" viewBox="0 0 520 312" role="img" aria-labelledby="title desc">
+  <title id="title">File section of the bundled Safetensors demo</title>
+  <desc id="desc">The inspector reads the 8-byte prefix and the N-byte JSON header. It stops at file offset 8 + N. The striped area is the 16-byte payload, of which zero bytes are read. Widths are schematic.</desc>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#314b48" stroke-width="1"/></pattern>
+    <pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M-2 2l4-4M0 10L10 0m-2 12l4-4" stroke="#6d918b" stroke-width="2"/></pattern>
+  </defs>
+  <rect width="520" height="312" fill="#192f2e"/>
+  <rect width="520" height="312" fill="url(#grid)"/>
+  <g stroke="#a1c8bd" fill="none"><path d="M12 21v-9h9m478 0h9v9M12 291v9h9m478 0h9v-9"/></g>
+  <g font-family="ui-monospace, monospace">
+    <text x="28" y="43" fill="#cfe3dc" font-size="16" letter-spacing="1">FIG. 01 / FILE SECTION</text>
+    <path d="M28 58H492" stroke="#69877f"/>
+    <g fill="#f1f6ef" font-size="19"><text x="28" y="108">Prefix</text><text x="142" y="108">Header</text><text x="336" y="108">Payload</text></g>
+    <rect x="28" y="125" width="104" height="54" fill="#f2ba77"/>
+    <rect x="134" y="125" width="178" height="54" fill="#b5e5cf"/>
+    <rect x="314" y="125" width="178" height="54" fill="url(#hatch)" stroke="#c5d8ce"/>
+    <g fill="#152e2b" font-size="21" font-weight="bold"><text x="44" y="159">8 B</text><text x="150" y="159">N bytes</text></g>
+    <rect x="332" y="136" width="72" height="32" fill="#192f2e"/><text x="339" y="159" font-size="21" font-weight="bold" fill="#f5f8ed">16 B</text>
+    <path d="M28 190v10h284v-10" fill="none" stroke="#b5e5cf" stroke-width="2"/>
+    <path d="M314 190v10h178v-10" fill="none" stroke="#c5d8ce" stroke-width="2"/>
+    <g font-size="18" text-anchor="middle"><text x="170" y="231" fill="#b5e5cf">8 + N bytes read</text><text x="403" y="231" fill="#f2f5ef">0 bytes read</text></g>
+    <path d="M28 255H492" stroke="#69877f"/>
+    <text x="28" y="283" font-size="16" fill="#cfe3dc">DEMO SPECIMEN / NOT TO SCALE</text>
+  </g>
+</svg>
