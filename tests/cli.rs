@@ -119,6 +119,8 @@ fn help_and_usage_distinguish_stdout_and_stderr() {
     for args in [&["--help"][..], &["-h"], &["inspect", "--help"]] {
         let out = success(cli().args(args).output().unwrap());
         assert!(out.contains("hfscope inspect --demo") && out.contains("<file"));
+        assert!(out.contains("hf://OWNER/REPO[@REV]/path.safetensors"));
+        assert!(out.contains("placeholders"));
     }
     for args in [
         &[][..],
@@ -133,6 +135,41 @@ fn help_and_usage_distinguish_stdout_and_stderr() {
     }
 }
 
+#[test]
+fn malformed_hub_descriptor_is_usage_without_spilling_input() {
+    let err = failure(
+        cli()
+            .args([
+                "inspect",
+                "hf://owner/repo/file.safetensors?secret=marker\n\x1b",
+            ])
+            .output()
+            .unwrap(),
+        2,
+    );
+    assert!(err.contains("Usage:"));
+    assert!(!err.contains("marker") && !err.contains('\x1b'));
+}
+
+#[cfg(unix)]
+#[test]
+fn separator_treats_hub_looking_name_as_literal_local_file() {
+    let dir = FixtureDir::new();
+    // Not a valid descriptor, even if dispatch regresses: never a network test.
+    fs::create_dir_all(dir.0.join("hf:/owner/repo")).unwrap();
+    let name = "hf://owner/repo/literal file.safetensors";
+    dir.framed(name, b"{}", &[]);
+    let out = success(
+        cli()
+            .current_dir(&dir.0)
+            .args(["inspect", "--", name])
+            .output()
+            .unwrap(),
+    );
+    assert!(out.contains("Safetensors inspection (local file)"));
+    assert_eq!(count(&out, "Metadata bytes read:"), 10);
+}
+
 #[cfg(unix)]
 #[test]
 fn non_utf8_path_argument_reaches_file_handling() {
@@ -143,6 +180,9 @@ fn non_utf8_path_argument_reaches_file_handling() {
     // misclassify it as invalid CLI syntax.
     let err = failure(cli().arg("inspect").arg(path).output().unwrap(), 1);
     assert!(err.contains("input"));
+    // The same non-UTF-8 byte in an hf:// argument is a malformed descriptor.
+    let uri = std::ffi::OsStr::from_bytes(b"hf://a/b/\xff.safetensors");
+    assert!(failure(cli().arg("inspect").arg(uri).output().unwrap(), 2).contains("Usage:"));
 }
 
 #[test]
