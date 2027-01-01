@@ -1,4 +1,6 @@
-//! Callback-based range inspection. This adapter performs no network I/O.
+//! Exact-range inspection and a bounded, anonymous Hugging Face Hub source.
+
+pub mod hub;
 
 use crate::formats::{inspect_with, InspectError, Report};
 use std::{cmp::Ordering, io, ops::RangeInclusive};
