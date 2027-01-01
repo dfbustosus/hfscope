@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="124" height="22" viewBox="0 0 124 22" role="img" aria-labelledby="title">
+  <title id="title">Rust edition: 2021</title>
+  <rect width="124" height="22" rx="3" fill="#193631"/><path d="M80 0h41q3 0 3 3v16q0 3-3 3H80z" fill="#c6e4d2"/>
+  <g font-family="system-ui, sans-serif" font-size="12" text-anchor="middle"><text x="40" y="15.3" fill="#faf8f1">Rust edition</text><text x="102" y="15.3" fill="#193631" font-weight="650">2021</text></g>
+</svg>
