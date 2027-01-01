@@ -13,10 +13,12 @@
 //! non-identity content encodings, and informational responses are unsupported.
 //! There is no fallback to a more permissive request.
 
+mod error;
 mod head_limit;
 mod headers;
 mod http;
 mod metadata;
+pub use error::diagnostic;
 pub use metadata::HubFile;
 
 use crate::{formats, transport::inspect_ranges};
