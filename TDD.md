@@ -1,6 +1,6 @@
 # hfscope · technical design and release criteria
 
-**Current state:** an unpublished Rust CLI inspects one local Safetensors file. **First release target:** give a user the same structural report for one named file at a public Hugging Face model revision, without requesting the tensor data. No sharding, credentials, cache or second format is needed to deliver that result.
+**Current state:** the unpublished Rust CLI inspects local Safetensors files and implements anonymous inspection of one named file at a public Hugging Face model revision. The HTTP path has passed two-origin loopback tests, not a live Hub compatibility check. **First release target:** demonstrate local/remote report parity on a pinned public fixture and pass the release gates in §6.
 
 This is the engineering contract, not an announcement. “Implemented” means there is code and a regression test in this repository. “Planned” requirements describe how to earn the next milestone; they are not available CLI options. [Run the current demo](README.md#try-the-two-tensor-demo) or go to the [release checklist](#6-delivery-and-release-checklist).
 
@@ -13,7 +13,7 @@ The question `inspect` answers is **“Do these tensor descriptors account for t
 | Local `inspect <path>` and `inspect --demo` | Implemented | [CLI](src/main.rs), [command tests](tests/cli.rs). A local regular file is opened unbuffered; its length comes from the open handle. The report is relative to that observed length, not a snapshot of a file being modified. |
 | Bounded header reads and contiguous layout checks | Implemented | [Parser](src/formats.rs), [format tests](tests/format.rs). One synthetic reader describes 10 GiB of payload and fails the test if the parser asks for a byte beyond the header. |
 | Exact-range inspection of a sized source | Implemented in the library | [Range adapter](src/transport.rs), [offline tests](tests/ranges.rs). The caller supplies bytes for inclusive intervals; no HTTP or Hub access is involved. |
-| Public, single-file remote inspection | Planned for first release | §3 defines the two range reads. No Hub client or remote command exists yet. |
+| Public, single-file remote inspection | Implemented; loopback verified | [CLI syntax and restrictions](README.md#inspect-a-public-hub-file), [Hub client](src/transport/hub.rs), [recorded-request tests](src/transport/hub/tests.rs). No live Hub or production CDN interoperability claim. |
 | Cross-file analysis, policy and interactive tools | Deferred | §4 lists the evidence each would need. The [static field guide](docs/index.html) is documentation, not a web inspector. |
 
 The local demo's 120-byte header yields **128 bytes read** (8-byte prefix included) and **16 payload bytes described, 0 read**. Those are application reads for that fixture, not a network measurement. No latency or throughput target is claimed.
@@ -23,12 +23,12 @@ The local demo's 120-byte header yields **128 bytes read** (8-byte prefix includ
 | Owner | Input → output | What stays outside |
 | --- | --- | --- |
 | Formats · [`formats::inspect`](src/formats.rs) | `Read` positioned at zero + whole file length (`u64` bytes) → validated `Report` or `InspectError` | No paths, URLs, cache writes or policy decisions. Preserve raw tensor names. |
-| Interface · [CLI](src/main.rs) | Local path or built-in demo → name-sorted table on stdout; diagnostic on stderr | No partial success table. Exit `0` on successful inspection, `1` on input/inspection failure, `2` on invalid CLI syntax. Escape untrusted names and diagnostics. |
-| Transport · planned | Public repo, revision and file path → pinned identity, whole file length, bounded prefix/header bytes and read counters | Do not interpret tensor descriptors. Reuse the same format validation as the local path; do not give the parser an HTTP stream that can read ahead into the payload. |
+| Interface · [CLI](src/main.rs) | Local path, `hf://` descriptor or built-in demo → name-sorted table on stdout; diagnostic on stderr | No partial success table on inspection failure. Exit `0` on successful inspection, `1` on input/inspection failure, `2` on invalid CLI syntax. Escape untrusted names and diagnostics. |
+| Transport · [HTTP client](src/transport/hub/http.rs) | Public repo, revision and file path → pinned identity, whole file length, bounded prefix/header bytes and read counters | Do not interpret tensor descriptors. Reuse the same format validation as the local path; do not give the parser an HTTP stream that can read ahead into the payload. |
 
 Keep `#![forbid(unsafe_code)]` in the crate. The local reader and `transport::inspect_ranges` use the same prefix check, allocation limit and descriptor parser (`formats::inspect_with`). Both must agree on the tensor report for the same fixture; source and transfer accounting can differ.
 
-## 3. Remote Safetensors contract (range schedule implemented; HTTP planned)
+## 3. Remote Safetensors contract
 
 **Read the eight-byte prefix first. Do not speculate.** A 64 KiB first request for a file with a 1 KiB header would extend 64,504 bytes into the payload if enough data followed. One fewer round trip is not worth breaking the inspection contract.
 
@@ -71,7 +71,7 @@ cargo test --locked --offline
 cargo run --locked --offline -- inspect --demo
 ```
 
-The current tests cover local reads, CLI behavior and R1 with in-memory range callbacks. HTTP behavior remains untested; R2–R4 are future gates.
+The current suite covers local reads, CLI dispatch, R1 in-memory range callbacks and R2 loopback HTTP. R3 and the separately authorized R4 live check remain open.
 
 | Gate | Test or measurement | Pass condition |
 | --- | --- | --- |
@@ -86,8 +86,8 @@ The current tests cover local reads, CLI behavior and R1 with in-memory range ca
 | --- | --- | --- |
 | M0 · local inspector | Implemented baseline, not released | Formats + interfaces: local parser/CLI tests and demo in §1. |
 | M1 · exact reads | Implemented; R1 passed offline at `2dc75ff` | Transport + formats: `cargo test --locked --offline --test ranges` passed all 7 cases. For the 1 KiB header the source observed `0..=7`, `8..=1031`, exactly 1,032 bytes delivered and a report equal to local inspection. No HTTP requests were made. |
-| M2 · public remote CLI | **Next** | Transport + interfaces: pass R2, route the result through the existing parser, document supported input grammar, limits, exit codes and a sanitized failure example. |
-| M3 · first release candidate | Not started; depends on M2 | Maintainer + independent reviewer: pass R3/R4 and the checklist below at one candidate revision. If a gate fails, keep the build a development version; fix and rerun. |
+| M2 · public remote CLI | Implemented; R2 passed on loopback at `df5ddca` | Transport + interfaces: `cargo test --locked --offline --lib transport::hub`. The pinned 1 KiB fixture matched the local report: 5 GETs (4 ranged), 2 redirects, 122 metadata bytes and 1,032 artifact bytes. An ignored range failed before the client consumed its body. No live Hub, TLS interoperability or release test. |
+| M3 · first release candidate | **Next** | Maintainer + independent reviewer: pass R3/R4 and the checklist below at one candidate revision. If a gate fails, keep the build a development version; fix and rerun. |
 
 For each gate, record **revision, owner, command/fixture, expected vs observed result and remaining exclusions** in the change or release record. Update the table when evidence lands, not when a date passes.
 
