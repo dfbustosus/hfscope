@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="An illustrated field guide to hfscope: inspect a local Safetensors checkpoint, trace its header, and map the tensor bytes without reading their values.">
+  <meta name="description" content="Trace a Safetensors header with hfscope, from the bundled demo to a file at a pinned public Hub revision, without requesting the weight values.">
   <title>hfscope — A field guide to checkpoint structure</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -13,7 +13,7 @@
     <a href="#main" class="brand"><span class="mark" aria-hidden="true"></span>hfscope</a>
     <nav aria-label="Primary">
       <a href="#atlas">Byte atlas</a>
-      <a href="#bench">Run locally</a>
+      <a href="#bench">CLI examples</a>
       <a href="https://github.com/dfbustosus/hfscope">Source <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
@@ -23,7 +23,7 @@
       <div>
         <p class="label"><span class="swatch" aria-hidden="true"></span>Checkpoint field guide</p>
         <h1 id="headline">Read the header.<br><em>Map the weights.</em></h1>
-        <p class="intro">Where does one tensor end and the next begin? hfscope is a Rust inspector that answers from a local Safetensors header, without reading the weight values.</p>
+        <p class="intro">Where does one tensor end and the next begin? hfscope answers from a Safetensors header, in a local file or at a public Hub revision. Follow the bundled two-tensor specimen below.</p>
         <div class="actions">
           <a class="action" href="#atlas">Explore the byte atlas <span aria-hidden="true">↓</span></a>
           <a href="#bench">Run the demo</a>
@@ -87,7 +87,7 @@
     <section class="bench wrap" id="bench" aria-labelledby="bench-title">
       <div>
         <p class="label">02 / At the terminal</p>
-        <h2 id="bench-title">Inspect it locally.</h2>
+        <h2 id="bench-title">Run the inspector.</h2>
         <p>From the <a href="https://github.com/dfbustosus/hfscope">source checkout</a>, use Rust and Cargo to run the inspector. The first build may need to download dependencies.</p>
       </div>
       <div class="commands">
@@ -96,13 +96,17 @@
         <p>No model file needed. Compare the sorted tensor table with the payload detail above.</p>
         <h3>Substitute your own file</h3>
         <pre><code>cargo run --locked -- inspect path/to/model.safetensors</code></pre>
-        <p>Give a local regular file, not a Hub URL or shard index. The report distinguishes JSON header length, metadata bytes read, and payload bytes described.</p>
+        <p>Replace the path with a local regular file. Use <code>inspect -- &lt;path&gt;</code> to force a literal local path. The report distinguishes JSON header length, metadata bytes read, and payload bytes described.</p>
+        <h3>Name one public Hub file</h3>
+        <pre><code>cargo run --locked -- inspect hf://OWNER/REPO@REV/path.safetensors</code></pre>
+        <p>CLI syntax template, not a demo repository: replace <code>OWNER</code>, <code>REPO</code>, <code>REV</code> and the file path. Omit <code>@REV</code> for <code>main</code>. The CLI resolves the revision to an immutable commit, then requests the prefix and header from that commit. No token, gated access or shard index.</p>
+        <p>Read the Hub metadata JSON body count separately from the artifact count (<code>8 + N</code> on success). These are bytes delivered to the application, not physical network traffic. GET counts include redirect hops; GETs with Range are a subset of that total.</p>
       </div>
     </section>
 
     <aside class="margin-note wrap" aria-labelledby="scope-title">
       <h2 id="scope-title">Scope note</h2>
-      <p>Today, <code>inspect</code> validates a single local Safetensors header and offsets, not numerical correctness. Hub access, sharding, GGUF, diff/fit/lock/audit and a local Studio belong to the <a href="https://github.com/dfbustosus/hfscope/blob/main/TDD.md">technical design</a>, not this demo.</p>
+      <p><code>inspect</code> validates the layout of one file, not its numerical values. Public Hub reads share a 30-second budget and require exact HTTP 206 ranges; there is no full-download fallback. The CLI and transport are tested with fixtures and loopback HTTP, not the live Hub. See the <a href="https://github.com/dfbustosus/hfscope/blob/main/README.md#inspect-a-public-hub-file">CLI guide for supported syntax, budgets and failure statuses</a>. This page is a static guide, not a web inspector.</p>
     </aside>
   </main>
   <footer class="wrap">
