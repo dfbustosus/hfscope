@@ -10,7 +10,7 @@
 
 **hfscope** checks whether the tensors declared in a Safetensors header account for the whole file. Give it a local checkpoint or one file in a public Hugging Face model repo. It lists each tensor’s name, dtype, shape and byte range without loading its values.
 
-**[Quick start ↓](#try-the-two-tensor-demo)** · [Local file](#inspect-a-local-file) · [Public Hub file](#inspect-a-public-hub-file) · [Documentation](#documentation)
+**[Quick start ↓](#try-the-two-tensor-demo)** · [Local file](#inspect-a-local-file) · [Public Hub file](#inspect-a-public-hub-file) · [Rust SDK](#inspect-from-rust) · [Documentation](#documentation)
 
 ## Try the two-tensor demo
 
@@ -65,11 +65,37 @@ cargo run --locked -- inspect hf://OWNER/REPO@REV/path/to/file.safetensors
 
 The CLI resolves the revision to a commit, then requests only the file prefix and header from that commit. If the server ignores a range request, the CLI refuses the full download. The Hub path has been tested with loopback fixtures, not verified against a live Hub or CDN.
 
+## Inspect from Rust
+
+Add the source checkout as a path dependency in your application's `Cargo.toml` (adjust the path to match your checkout):
+
+```toml
+[dependencies]
+hfscope = { path = "../hfscope" }
+```
+
+Use `inspect_file` to read the header of a regular file. Look up tensors by name in the report; a valid checkpoint need not contain a `bias` tensor.
+
+```rust
+use hfscope::{inspect_file, FileError};
+
+fn main() -> Result<(), FileError> {
+    let inspected = inspect_file("model.safetensors")?;
+    match inspected.report.tensors.get("bias") {
+        Some(tensor) => println!("bias: {} {:?}", tensor.dtype, tensor.shape),
+        None => println!("no bias tensor"),
+    }
+    Ok(())
+}
+```
+
+`inspected.bytes_read` counts bytes delivered to the inspector, not physical disk I/O. If you already have a reader at byte zero, pass it and the **whole file length** to `hfscope::inspect_reader` for the same result type.
+
 ## Documentation
 
 | If you want to… | Start here |
 | --- | --- |
 | Trace a byte from the header to a tensor | [Illustrated field guide](docs/index.html) — open `docs/index.html` in a browser from your checkout. |
 | Interpret a counter or handle a failed inspection | [CLI reference](docs/cli.md) — syntax, limits, diagnostics and exit status. |
-| Inspect from Rust | [Library entry point and reader example](src/lib.rs). After building, run `cargo doc --locked --offline --no-deps --open` for the local API reference. |
+| Inspect from Rust | [Path dependency and tensor lookup](#inspect-from-rust). From the hfscope checkout after building, run `cargo doc --locked --offline --no-deps --open` for the local API reference. |
 | Work on the inspector | [Contributing](CONTRIBUTING.md) for setup and checks; [technical design](TDD.md) for the read contract and verification plan. |
