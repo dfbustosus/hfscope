@@ -1,7 +1,7 @@
-use std::fs;
-use std::path::PathBuf;
+mod support;
+
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use support::FixtureDir;
 
 fn cli() -> Command {
     Command::new(env!("CARGO_BIN_EXE_hfscope"))
@@ -17,37 +17,6 @@ fn failure(output: Output, code: i32) -> String {
     assert_eq!(output.status.code(), Some(code));
     assert!(output.stdout.is_empty());
     String::from_utf8(output.stderr).unwrap()
-}
-
-// No checked-in model files and no third-party temp-file dependency.
-struct FixtureDir(PathBuf);
-
-impl FixtureDir {
-    fn new() -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "hfscope-cli-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir(&path).unwrap();
-        Self(path)
-    }
-
-    fn framed(&self, filename: &str, header: &[u8], payload: &[u8]) -> PathBuf {
-        let mut bytes = (header.len() as u64).to_le_bytes().to_vec();
-        bytes.extend_from_slice(header);
-        bytes.extend_from_slice(payload);
-        let path = self.0.join(filename);
-        fs::write(&path, bytes).unwrap();
-        path
-    }
-}
-
-impl Drop for FixtureDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
 }
 
 fn count(output: &str, label: &str) -> u64 {
@@ -80,7 +49,7 @@ fn file_reads_padding_and_prints_control_characters_as_text() {
     let file = dir.framed("--demo", header, &[0xff, 0xf1, 0xfd]);
     let out = success(
         cli()
-            .current_dir(&dir.0)
+            .current_dir(dir.path())
             .args(["inspect", "--", "--demo"])
             .output()
             .unwrap(),
@@ -102,8 +71,8 @@ fn bad_inputs_report_to_stderr_and_never_print_partial_tables() {
     let bad = dir.framed("invalid.safetensors", br#"{"t":{"bad\n\u001b":0}}"#, &[]);
     let unindexed = dir.framed("trailing.safetensors", b"{}", &[1]);
     for (path, diagnostic) in [
-        (dir.0.join("missing"), "input"),
-        (dir.0.clone(), "regular file"),
+        (dir.path().join("missing"), "input"),
+        (dir.path().to_owned(), "regular file"),
         (bad, "invalid Safetensors header"),
         (unindexed, "SAF-001"),
     ] {
@@ -156,12 +125,12 @@ fn malformed_hub_descriptor_is_usage_without_spilling_input() {
 fn separator_treats_hub_looking_name_as_literal_local_file() {
     let dir = FixtureDir::new();
     // Not a valid descriptor, even if dispatch regresses: never a network test.
-    fs::create_dir_all(dir.0.join("hf:/owner/repo")).unwrap();
+    std::fs::create_dir_all(dir.path().join("hf:/owner/repo")).unwrap();
     let name = "hf://owner/repo/literal file.safetensors";
     dir.framed(name, b"{}", &[]);
     let out = success(
         cli()
-            .current_dir(&dir.0)
+            .current_dir(dir.path())
             .args(["inspect", "--", name])
             .output()
             .unwrap(),
@@ -175,7 +144,7 @@ fn separator_treats_hub_looking_name_as_literal_local_file() {
 fn non_utf8_path_argument_reaches_file_handling() {
     use std::os::unix::ffi::OsStrExt;
     let dir = FixtureDir::new();
-    let path = dir.0.join(std::ffi::OsStr::from_bytes(b"model-\xff"));
+    let path = dir.path().join(std::ffi::OsStr::from_bytes(b"model-\xff"));
     // Even filesystems that cannot store this filename must not panic or
     // misclassify it as invalid CLI syntax.
     let err = failure(cli().arg("inspect").arg(path).output().unwrap(), 1);
