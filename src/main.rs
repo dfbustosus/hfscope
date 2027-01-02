@@ -1,11 +1,11 @@
 #![forbid(unsafe_code)]
 
-use hfscope::formats::{self, Report};
+mod cli_output;
+
 use hfscope::transport::hub::{diagnostic, inspect_public, HubFile, HubInspection};
+use hfscope::{inspect_file, inspect_reader};
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, File};
-use std::io::{self, Read, Write};
-use std::path::Path;
+use std::io::{self, Write};
 use std::process::ExitCode;
 
 const USAGE: &str = "Usage:
@@ -85,33 +85,22 @@ fn run(
         [flag] if wants_help(flag) => return help(out),
         [flag] if flag == "--demo" => {
             let bytes = demo();
-            return inspect(bytes.as_slice(), bytes.len() as u64, "bundled demo", out);
+            let inspected = inspect_reader(bytes.as_slice(), bytes.len() as u64)
+                .map_err(|e| Failure::Input(e.to_string()))?;
+            return cli_output::local(out, "bundled demo", &inspected).map_err(Failure::Output);
         }
         [arg] if arg.as_encoded_bytes().starts_with(b"hf://") => {
             let file =
                 HubFile::parse(arg.to_str().ok_or(Failure::Usage)?).map_err(|_| Failure::Usage)?;
             let inspected = remote(&file).map_err(|e| Failure::Input(diagnostic(&e).into()))?;
-            return render_hub(out, &inspected).map_err(Failure::Output);
+            return cli_output::hub(out, &inspected).map_err(Failure::Output);
         }
         [path] if !path.as_encoded_bytes().starts_with(b"-") => path,
         [sep, path] if sep == "--" => path,
         _ => return Err(Failure::Usage),
     };
-    let path = Path::new(path);
-    // Refuse stable FIFOs/devices before opening. Use the handle, not this
-    // preflight stat, as the source of truth about the opened file's length.
-    regular_len(fs::metadata(path))?;
-    let file = File::open(path).map_err(|e| Failure::Input(format!("opening input: {e}")))?;
-    let len = regular_len(file.metadata())?;
-    inspect(file, len, "local file", out)
-}
-
-fn regular_len(metadata: io::Result<fs::Metadata>) -> Result<u64, Failure> {
-    let metadata = metadata.map_err(|e| Failure::Input(format!("checking input: {e}")))?;
-    if !metadata.is_file() {
-        return Err(Failure::Input("expected a local regular file".into()));
-    }
-    Ok(metadata.len())
+    let inspected = inspect_file(path).map_err(|e| Failure::Input(e.to_string()))?;
+    cli_output::local(out, "local file", &inspected).map_err(Failure::Output)
 }
 
 fn demo() -> Vec<u8> {
@@ -124,68 +113,11 @@ fn demo() -> Vec<u8> {
     bytes
 }
 
-fn inspect(reader: impl Read, len: u64, source: &str, out: &mut impl Write) -> Result<(), Failure> {
-    // Take counts successful reads but does not buffer or read ahead.
-    let mut counted = reader.take(len);
-    let report = formats::inspect(&mut counted, len).map_err(|e| Failure::Input(e.to_string()))?;
-    render(out, source, &report, len - counted.limit()).map_err(Failure::Output)
-}
-
-fn render(out: &mut impl Write, source: &str, r: &Report, read: u64) -> io::Result<()> {
-    let metadata_read = read.min(8 + r.header_bytes);
-    writeln!(out, "Safetensors inspection ({source})")?;
-    writeln!(out, "JSON header bytes: {}", r.header_bytes)?;
-    writeln!(out, "Metadata bytes read: {metadata_read}")?;
-    render_layout(out, r, read - metadata_read)
-}
-
-fn render_hub(out: &mut impl Write, h: &HubInspection) -> io::Result<()> {
-    writeln!(out, "Safetensors inspection (public Hub file)")?;
-    writeln!(out, "Immutable commit: {}", h.commit.escape_debug())?;
-    writeln!(out, "HTTP GETs (including redirect hops): {}", h.requests)?;
-    writeln!(
-        out,
-        "GETs with Range (including redirect hops): {}",
-        h.range_requests
-    )?;
-    writeln!(out, "Redirect hops followed: {}", h.redirects)?;
-    writeln!(
-        out,
-        "Read counts are application bytes, not network traffic."
-    )?;
-    writeln!(
-        out,
-        "Hub metadata JSON body bytes read: {}",
-        h.metadata_bytes
-    )?;
-    writeln!(
-        out,
-        "Artifact bytes read (prefix + header): {}",
-        h.artifact_bytes
-    )?;
-    writeln!(out, "JSON header bytes: {}", h.report.header_bytes)?;
-    let payload_read = h.artifact_bytes - (8 + h.report.header_bytes);
-    render_layout(out, &h.report, payload_read)
-}
-
-fn render_layout(out: &mut impl Write, r: &Report, payload_read: u64) -> io::Result<()> {
-    writeln!(out, "Payload bytes described: {}", r.payload_bytes)?;
-    writeln!(out, "Payload bytes read: {payload_read}")?;
-    writeln!(out, "\nNAME\tDTYPE\tSHAPE\tPAYLOAD RANGE [start, end)")?;
-    for (name, t) in &r.tensors {
-        // Debug quotes the name and escapes controls, including tabs/newlines.
-        writeln!(
-            out,
-            "{name:?}\t{}\t{:?}\t[{}, {})",
-            t.dtype, t.shape, t.start, t.end
-        )?;
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hfscope::formats;
+    use std::io::Read;
 
     fn dispatch(
         target: &str,
