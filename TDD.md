@@ -11,6 +11,7 @@ The question `inspect` answers is **“Do these tensor descriptors account for t
 | Capability | Status | Evidence or boundary |
 | --- | --- | --- |
 | Local `inspect <path>` and `inspect --demo` | Implemented | [CLI](src/main.rs), [command tests](tests/cli.rs). A local regular file is opened unbuffered; its length comes from the open handle. The report is relative to that observed length, not a snapshot of a file being modified. |
+| Local inspection from Rust | Implemented in the source crate | [`inspect_file` and `inspect_reader`](src/local.rs) return a layout report and the observed application byte count. [Downstream API tests](tests/local_sdk.rs) exercise both without the binary or Hub. |
 | Bounded header reads and contiguous layout checks | Implemented | [Parser](src/formats.rs), [format tests](tests/format.rs). One synthetic reader describes 10 GiB of payload and fails the test if the parser asks for a byte beyond the header. |
 | Exact-range inspection of a sized source | Implemented in the library | [Range adapter](src/transport.rs), [offline tests](tests/ranges.rs). The caller supplies bytes for inclusive intervals; no HTTP or Hub access is involved. |
 | Public, single-file remote inspection | Implemented; loopback verified | [CLI syntax and restrictions](README.md#inspect-a-public-hub-file), [Hub client](src/transport/hub.rs), [recorded-request tests](src/transport/hub/tests.rs). No live Hub or production CDN interoperability claim. |
@@ -23,6 +24,7 @@ The local demo's 120-byte header yields **128 bytes read** (8-byte prefix includ
 | Owner | Input → output | What stays outside |
 | --- | --- | --- |
 | Formats · [`formats::inspect`](src/formats.rs) | `Read` positioned at zero + whole file length (`u64` bytes) → validated `Report` or `InspectError` | No paths, URLs, cache writes or policy decisions. Preserve raw tensor names. |
+| Local source · [file/reader SDK](src/local.rs) | Regular file path or sized reader → `LocalInspection { report, bytes_read }` | Open and size the file or count a reader’s delivered bytes. Do not parse descriptors again, apply model-specific policies or print to a terminal. |
 | Interface · [CLI](src/main.rs) | Local path, `hf://` descriptor or built-in demo → name-sorted table on stdout; diagnostic on stderr | No partial success table on inspection failure. Exit `0` on successful inspection, `1` on input/inspection failure, `2` on invalid CLI syntax. Escape untrusted names and diagnostics. |
 | Transport · [HTTP client](src/transport/hub/http.rs) | Public repo, revision and file path → pinned identity, whole file length, bounded prefix/header bytes and read counters | Do not interpret tensor descriptors. Reuse the same format validation as the local path; do not give the parser an HTTP stream that can read ahead into the payload. |
 

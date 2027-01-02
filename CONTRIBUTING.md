@@ -4,11 +4,19 @@
 
 | If you are changing… | Start here |
 | --- | --- |
-| Which files or arguments the CLI accepts, or what users see | [`src/main.rs`](src/main.rs) for dispatch and output; [`src/transport/hub/error.rs`](src/transport/hub/error.rs) for safe Hub diagnostics. Never print a raw HTTP error or signed URL. |
+| CLI syntax, source selection or exit status | [`src/main.rs`](src/main.rs) dispatches to the SDK or Hub inspector and handles usage, diagnostics and broken pipes. |
+| Report text, counters or tensor rows | [`src/cli_output.rs`](src/cli_output.rs) writes completed local and Hub inspections to a writer. It does not open files or make requests. |
+| Rust SDK entry points or local input handling | [`src/lib.rs`](src/lib.rs) exports the API; [`src/local.rs`](src/local.rs) checks regular files, gets the opened file's length and counts bytes delivered to the parser. |
 | How header length, tensor widths or offsets are validated | [`src/formats.rs`](src/formats.rs). Local and remote inspection share this parser. |
 | How a public file is selected or fetched | [`src/transport/hub.rs`](src/transport/hub.rs) for the operation, [`metadata.rs`](src/transport/hub/metadata.rs) for revision resolution and [`http.rs`](src/transport/hub/http.rs) for bounded GETs. |
 
-Start behavior changes with a failing offline test. Make one commit per changed file; don’t use a squash merge if the individual commits need to be preserved.
+When changing behavior, start with a failing offline test at the boundary that owns it:
+
+- Keep file and reader inspection on the same parser path. In [`tests/local_sdk.rs`](tests/local_sdk.rs), compare their reports and count bytes with a short reader that rejects payload reads.
+- Keep raw tensor names in the report; escape them when writing rows. Check row order, control characters and stdout/stderr in [`tests/cli.rs`](tests/cli.rs).
+- Inject Hub results in the dispatch tests in [`src/main.rs`](src/main.rs). Map failures through [`hub::diagnostic`](src/transport/hub/error.rs); don't print a raw HTTP error or signed URL.
+
+Make one commit per changed file; don’t use a squash merge if the individual commits need to be preserved.
 
 ## Build and test
 
